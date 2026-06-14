@@ -1,0 +1,93 @@
+node {
+
+    // Tool Configuration
+    def mvnHome = tool name: 'maven', type: 'maven'
+
+
+      def artifactVersion = ""
+      def artifactId = ""
+
+        stage('Checkout Source Code') {
+
+            echo "Checking out source code from Git Repository..."
+
+            git branch: 'master',
+               // credentialsId: 'git-credentials',
+                url: 'https://github.com/shashi155365/maven-webapplication-project-kkfunda.git'
+        }
+
+        stage('Clean Workspace') {
+
+            echo "Cleaning old build files..."
+
+            sh "${mvnHome}/bin/mvn clean"
+        }
+
+        stage('Compile Source Code') {
+
+            echo "Compiling application..."
+
+            sh "${mvnHome}/bin/mvn compile"
+        }
+
+        stage('Unit Testing') {
+
+            echo "Executing Unit Tests..."
+
+            sh "${mvnHome}/bin/mvn test"
+        }
+
+        stage('Package Application') {
+
+            echo "Creating WAR file..."
+
+            sh "${mvnHome}/bin/mvn package -DskipTests"
+
+            artifactVersion = sh(
+                script: "${mvnHome}/bin/mvn help:evaluate -Dexpression=project.version -q -DforceStdout",
+                returnStdout: true
+            ).trim()
+
+            artifactId = sh(
+                script: "${mvnHome}/bin/mvn help:evaluate -Dexpression=project.artifactId -q -DforceStdout",
+                returnStdout: true
+            ).trim()
+
+            echo "Artifact Name : ${artifactId}"
+            echo "Artifact Version : ${artifactVersion}"
+        }
+
+        stage('SonarQube Analysis') {
+
+            echo "Running SonarQube Analysis..."
+            
+                sh """
+                    ${mvnHome}/bin/mvn sonar:sonar \
+                    -Dsonar.projectKey=maven-web-application \
+                    -Dsonar.projectName=maven-web-application
+                """
+                }
+
+    
+        stage('Upload Artifact to Nexus') {
+
+            echo "Uploading artifact to Nexus Repository..."
+
+            sh """
+                ${mvnHome}/bin/mvn deploy \
+                -DskipTests=true
+            """
+        }
+
+      stage('Deploy to Tomcat') 
+      {
+      
+      sh """
+
+      curl -u kk:password \
+--upload-file /var/lib/jenkins/workspace/Pipeline2/target/maven-web-application.war \
+"http://13.127.183.55:8080/manager/text/deploy?path=/maven-web-application&update=true"
+          
+        """
+    }
+}
